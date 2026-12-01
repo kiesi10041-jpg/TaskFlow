@@ -1234,7 +1234,7 @@ function projectInfoEditor(n){
  </div>${field('사업 담당자 연락처','editBusinessPhone','tel',n.businessPhone||'','010-0000-0000')}<label class="field"><span>사업연도</span><select id="editBusinessYear"><option value="">미지정</option>${['2026','2027','2028','2029','2030'].map(y=>`<option value="${y}" ${String(n.businessYear||'')===y?'selected':''}>${y}년</option>`).join('')}</select></label><label class="field"><span>사업 구분</span><select id="editProjectKind"><option value="" ${!projectKindOf(n)?'selected':''}>미분류 (기존 등록사업)</option>${Object.entries(taskflowKinds).map(([key,name])=>'<option value="'+key+'" '+(projectKindOf(n)===key?'selected':'')+'>'+name+'</option>').join('')}</select></label><label class="field ${projectKindOf(n)==='execution'?'':'hidden'}" id="editSourceWrap"><span>연결할 원 신청사업</span><select id="editSourceApplication">${applicationOptions(n.sourceApplicationId||'',n.id)}</select></label></section>`;
 }
 function renderInspector(){if(view==='admin'){$('#inspectorBody').innerHTML='<div class="eyebrow">SETTINGS</div><h2>'+(team.active&&!teamIsManager()?'내 계정·팀 정보':'관리자 설정')+'</h2><p class="inspector-hint">계정과 팀 정보를 확인합니다.</p>';return}if(view==='journal'){$('#inspectorBody').innerHTML='<div class="eyebrow">WORK JOURNAL</div><h2>업무기록과 일정</h2><p class="inspector-hint">날짜별 회의·협의 내용을 확인하고 업무기록을 인쇄합니다.</p>';return}if(view==='dashboard'){$('#inspectorBody').innerHTML=`<div class="eyebrow">PORTFOLIO OVERVIEW</div><h2>전체 사업 관리</h2><p class="inspector-hint">사업별 진행현황을 하나의 화면에서 확인합니다.</p><div class="note-box">왼쪽에서 사업을 선택하면 <b>지원항목 → 세부과업 → 실행단계</b>로 연결된 구조도를 열 수 있습니다.</div><hr><div class="note-box">등록된 사업 <strong>${projects.length}개</strong><br>진행단계 <strong>${aggregate().total}개</strong><br>완료 단계 <strong>${aggregate().done}개</strong></div><hr><p class="help">사업은 서로 분리해 관리하며, JSON 백업에는 모든 사업이 함께 저장됩니다. 클라우드 공유는 별도 로그인·DB 설정 후 사용 가능합니다.</p>`;return}const p=current(),f=findNode(selectedId)||findNode(p?.id);if(!f){$('#inspectorBody').innerHTML=`<div class="eyebrow">TASK INSPECTOR</div><h2>항목 편집</h2><p class="inspector-hint">사업을 선택하면 과업의 이름, 담당자, 기한, 진행상태를 수정할 수 있습니다.</p>`;return}
- const {n,parent,level}=f,st=stateOf(n,level),s=stats(n,level),labels=['사업명','지원항목','세부과업','진행단계'],siblingIndex=parent?parent.children.findIndex(x=>x.id===n.id):-1,editable=teamCanEdit(n,level),canAdd=teamCanAdd(n,level);$('#inspectorBody').innerHTML=`<div class="eyebrow">ITEM INSPECTOR</div><h2>${labels[Math.min(level,3)]} ${editable?'편집':'조회'}</h2><p class="inspector-hint">${editable?'사업 및 과업 구조를 변경하거나 완료 상태를 관리합니다.':'상위 구조는 팀장·관리자만 수정할 수 있습니다. 배정된 수행과업 아래에 하위 과업을 추가해 주세요.'}</p><fieldset class="inspector-edit-scope" ${editable?'':'disabled'}><label class="field"><span>이름</span><input id="editName" maxlength="130" value="${esc(n.title)}"></label>${level===0?`<label class="field"><span>기업명 / 발주처</span><input id="editCompany" maxlength="100" value="${esc(n.client||'')}"></label>${projectInfoEditor(n)}`:''}<label class="field"><span>메모 / 수행내용</span><textarea id="editNote" placeholder="진행내용 및 필요한 사항">${esc(n.note||'')}</textarea></label>${level>=2?assigneeEditor(n):''}${inspectorStatusPanel(n,level,st)}${s.total?`<div class="note-box">진행단계 완료: <strong>${s.done} / ${s.total} (${rate(n,level)}%)</strong></div>`:''}${editable?`<button class="btn primary" id="saveNode" type="button" style="width:100%;margin-top:15px">${team.active?"변경사항 서버 저장":"변경사항 저장"}</button><p class="inspector-save-feedback" id="inspectorSaveFeedback" role="status" aria-live="polite">${esc(inspectorSaveState||"변경사항을 입력한 뒤 저장하세요.")}</p>`:`<p class="inspector-save-feedback">조회 전용 · 이 항목의 수정 권한이 없습니다. 담당자 지정이 필요하면 관리자에게 요청하세요.</p>`}</fieldset>${level===0?projectLinkPanel(n,editable):''}${level===0&&teamCanCreateProject()?`<section class="tf-project-links"><strong>수행계획서 업무 세분화</strong><p class="inspector-section-hint">담당자·수행범위·기업정보·수집자료·본문작성·검토·제출 업무를 상세 체크항목으로 구성합니다.</p><button class="btn primary" type="button" data-plan-template>＋ 수행계획서 세부 업무 생성</button></section>`:''}${level>=1&&level<=3?`<div class="tf-panel-tools"><button class="btn" type="button" data-checklist="${esc(n.id)}">☑ 자료·업무 체크리스트</button></div>`:''}${team.active&&level===1?teamAssignmentsEditor(n):''}${team.active?teamAuditPanel(n.id):''}${journalInspectorPanel(n.id)}<hr><div class="field"><span>구조 편집</span><p class="inspector-section-hint">하위 항목을 추가하거나 같은 단계 안에서 표시 순서를 바꿉니다.</p><div class="inspector-actions">${canAdd?`<button class="btn verylight" data-add="${esc(n.id)}">＋ 하위 단계 추가</button>`:''}${editable&&parent?`<button class="btn" data-move="-1" ${siblingIndex===0?'disabled':''}>↑ 위로 이동</button><button class="btn" data-move="1" ${siblingIndex===parent.children.length-1?'disabled':''}>↓ 아래로 이동</button>`:''}${level===2?`<button class="btn" data-focus="${esc(n.id)}">실행단계 보기 →</button>`:''}</div></div><div class="actions"><button class="btn" id="closeInspector">✕ 패널 닫기</button></div>${editable?`<div class="inspector-danger"><button class="btn danger" data-remove="${esc(n.id)}">${level===0?'사업 전체 삭제':'이 항목 삭제'}</button></div>`:''}<hr><p class="help">항목 이름과 메모는 ‘변경사항 저장’으로 저장됩니다. 완료 상태는 즉시 저장됩니다.<br>하위 항목의 완료 표시만으로 상위 단계가 자동 완료되지 않습니다. 상위 단계의 최종 완료를 직접 표시해 주세요.<br>${team.active?'모든 변경은 회사 공동 작업공간에 저장되어 참여자 화면에 자동으로 반영됩니다.':'모든 변경은 이 브라우저에 먼저 저장되며, 클라우드 연결 후 동기화됩니다.'}</p>`}
+ const {n,parent,level}=f,st=stateOf(n,level),s=stats(n,level),labels=['사업명','지원항목','세부과업','진행단계'],siblingIndex=parent?parent.children.findIndex(x=>x.id===n.id):-1,editable=teamCanEdit(n,level),canAdd=teamCanAdd(n,level);$('#inspectorBody').innerHTML=`<div class="eyebrow">ITEM INSPECTOR</div><h2>${labels[Math.min(level,3)]} ${editable?'편집':'조회'}</h2><p class="inspector-hint">${editable?'사업 및 과업 구조를 변경하거나 완료 상태를 관리합니다.':'상위 구조는 팀장·관리자만 수정할 수 있습니다. 배정된 수행과업 아래에 하위 과업을 추가해 주세요.'}</p><fieldset class="inspector-edit-scope" ${editable?'':'disabled'}><label class="field"><span>이름</span><input id="editName" maxlength="130" value="${esc(n.title)}"></label>${level===0?`<label class="field"><span>기업명 / 발주처</span><input id="editCompany" maxlength="100" value="${esc(n.client||'')}"></label>${projectInfoEditor(n)}`:''}<label class="field"><span>메모 / 수행내용</span><textarea id="editNote" placeholder="진행내용 및 필요한 사항">${esc(n.note||'')}</textarea></label>${level>=2?assigneeEditor(n):''}${inspectorStatusPanel(n,level,st)}${s.total?`<div class="note-box">진행단계 완료: <strong>${s.done} / ${s.total} (${rate(n,level)}%)</strong></div>`:''}${editable?`<button class="btn primary" id="saveNode" type="button" style="width:100%;margin-top:15px">${team.active?"변경사항 서버 저장":"변경사항 저장"}</button><p class="inspector-save-feedback" id="inspectorSaveFeedback" role="status" aria-live="polite">${esc(inspectorSaveState||"변경사항을 입력한 뒤 저장하세요.")}</p>`:`<p class="inspector-save-feedback">조회 전용 · 이 항목의 수정 권한이 없습니다. 담당자 지정이 필요하면 관리자에게 요청하세요.</p>`}</fieldset>${level===0?projectLinkPanel(n,editable):''}${level===0&&teamCanCreateProject()?`<section class="tf-project-links"><strong>수행계획서 업무 세분화</strong><p class="inspector-section-hint">담당자·수행범위·기업정보·수집자료·본문작성·검토·제출 업무를 상세 체크항목으로 구성합니다.</p><button class="btn primary" type="button" data-plan-template>＋ 수행계획서 세부 업무 생성</button></section>`:''}${level>=1&&level<=3?`<div class="tf-panel-tools"><button class="btn" type="button" data-checklist="${esc(n.id)}">☑ 자료·업무 체크리스트</button>${level===2&&editable?`<button class="btn primary" type="button" data-tf-expand-work="${esc(n.id)}">＋ 이 과업의 실행·체크 단계 생성</button>`:''}</div>`:''}${team.active&&level===1?teamAssignmentsEditor(n):''}${team.active?teamAuditPanel(n.id):''}${journalInspectorPanel(n.id)}<hr><div class="field"><span>구조 편집</span><p class="inspector-section-hint">하위 항목을 추가하거나 같은 단계 안에서 표시 순서를 바꿉니다.</p><div class="inspector-actions">${canAdd?`<button class="btn verylight" data-add="${esc(n.id)}">＋ 하위 단계 추가</button>`:''}${editable&&parent?`<button class="btn" data-move="-1" ${siblingIndex===0?'disabled':''}>↑ 위로 이동</button><button class="btn" data-move="1" ${siblingIndex===parent.children.length-1?'disabled':''}>↓ 아래로 이동</button>`:''}${level===2?`<button class="btn" data-focus="${esc(n.id)}">실행단계 보기 →</button>`:''}</div></div><div class="actions"><button class="btn" id="closeInspector">✕ 패널 닫기</button></div>${editable?`<div class="inspector-danger"><button class="btn danger" data-remove="${esc(n.id)}">${level===0?'사업 전체 삭제':'이 항목 삭제'}</button></div>`:''}<hr><p class="help">항목 이름과 메모는 ‘변경사항 저장’으로 저장됩니다. 완료 상태는 즉시 저장됩니다.<br>하위 항목의 완료 표시만으로 상위 단계가 자동 완료되지 않습니다. 상위 단계의 최종 완료를 직접 표시해 주세요.<br>${team.active?'모든 변경은 회사 공동 작업공간에 저장되어 참여자 화면에 자동으로 반영됩니다.':'모든 변경은 이 브라우저에 먼저 저장되며, 클라우드 연결 후 동기화됩니다.'}</p>`}
 function renderAdmin(){
  if(team.active&&!teamIsManager())return `<div class="admin-shell"><div class="admin-hero"><div><div class="eyebrow">TEAM ACCOUNT</div><h2>내 계정·팀 정보</h2><p>직원 정보와 참여 프로젝트를 관리합니다. 회사 최고관리자 설정은 표시되지 않습니다.</p></div><div class="admin-pill">직원 계정</div></div><div class="admin-grid">
  <section class="admin-card"><h3>로그인 정보</h3><div class="admin-row"><span class="admin-k">내 계정</span><strong>${esc(session.user.email||'')}</strong></div><div class="admin-row"><span class="admin-k">공동 작업</span><strong>회사 작업공간 연결됨</strong></div><div class="admin-actions"><button class="btn" id="cloudBtn" type="button">계정 정보·로그아웃</button></div></section>
@@ -2636,6 +2636,7 @@ async function cloudAction(fn,rerender=true){
 function handleGlobalClick(e){const target=e.target;
  if(target.closest('[data-checklist]')){tfChecklistOpen(target.closest('[data-checklist]').dataset.checklist);return}
  if(target.closest('[data-plan-template]')){tfInsertPlanTemplate();return}
+ if(target.closest('[data-tf-expand-work]')){tfExpandWork(target.closest('[data-tf-expand-work]').dataset.tfExpandWork);return}
  if(target.closest('[data-jump-project]')){setProject(target.closest('[data-jump-project]').dataset.jumpProject,'map');return}
  if(target.closest('[data-new-execution]')){startExecutionProject(target.closest('[data-new-execution]').dataset.newExecution);return}
  if(target.id==='journalDetailBackdrop'||target.closest('[data-journal-close]')){journalCloseDetail();return}
@@ -3128,6 +3129,70 @@ async function tfInsertPlanTemplate(){
   mutate();
   notify('수행계획서 세부업무 '+added+'개 저장 요청됨. 클라우드 저장상태를 확인하세요.');
  }catch(e){notify('수행계획서 세부업무 추가 실패: '+e.message)}
+}
+
+
+/* On-demand detail scaffolding for previously shallow work nodes (depth 2).
+   These are editable work steps, never a claim about mandatory evidence. */
+function tfWorkSteps(title){
+ const leaf=(title,note='')=>({title,note,children:[]}),step=(title,...children)=>({title,children});
+ const label=String(title||'');
+ if(/정보|수집|서류|증빙|자료/.test(label))return [
+  step('수집 대상자료 및 제출기준 확인',
+    leaf('원문 기준 필요한 자료명 확인','공고문·협약서·제출양식에 요구된 자료만 필수로 확정'),
+    leaf('발급일·유효기간·제출기한 확인','해당 원문에서 확인된 기준 사용')),
+  step('기업에 자료 요청 및 수령',
+    leaf('업체 담당자에게 자료요청 목록 전달','자료명별 회신 여부 기록'),
+    leaf('요청자료별 수령·누락 여부 확인','실제 제출서류 종류를 별도 하위항목으로 추가'),
+    leaf('미수령 서류 재요청 및 보완관리','서류별 담당자·보완상황 정리')),
+  step('자료 검수 및 정리',
+    leaf('기업명·대표자·사업자정보 대조','수령자료 간 상이한 부분이 없는지 확인'),
+    leaf('서류 형식·발급상태·최신본 확인','요구조건에 부합하는지 검수'),
+    leaf('최종 제출본 및 보관 위치 확인','제출용 파일 구분'))];
+ if(/자격|요건|업종|지원유형|자부담|예산|참여제한/.test(label))return [
+  step('근거 규정 및 판단기준 확인',
+    leaf('해당 공고문의 세부 요건 대조','지원기관 문서와 제출서식에서 확인'),
+    leaf('확인이 필요한 기업 현황·증빙 목록화','요건과 직접 연관된 항목만 요청')),
+  step('기업정보·증빙 확보',
+    leaf('담당자에게 관련 정보·증빙 요청','자료 요청 및 수령 여부 기록'),
+    leaf('제출·확인자료 적합성 검토','사업장, 기업정보, 유형, 예산 중 해당 요건에 맞춰 검수')),
+  step('검토 결과 정리·보완',
+    leaf('적합 여부 및 근거 정리','판단 불가한 부분은 확인 필요로 표시'),
+    leaf('보완 필요사항 업체에 전달','회신 받은 정정자료 확인'),
+    leaf('최종 신청 조건 재점검','공고문 기준 판단내용 기록'))];
+ if(/계획서|기획|보고서|원고|작성/.test(label))return [
+  step('작성 범위·양식 확인',
+    leaf('제출 서식·목차·필수 기재내용 확인','실제 원문/요청 서식 기준'),
+    leaf('담당자 및 작성자료 확보','자료별 작성자와 검토자 구분')),
+  step('본문 및 첨부자료 작성',
+    leaf('사업 개요·핵심 목표·세부 내용 작성','사용자 제공 문서에 근거하여 작성'),
+    leaf('과업·일정·산출물·예산 내용 대조','확인되지 않은 물량·기한·금액은 기재하지 않음')),
+  step('검토·제출·접수확인',
+    leaf('오탈자·서식·수치·첨부자료 검수','최종 제출 요구사항과 비교'),
+    leaf('최종본 제출 및 수신여부 확인','접수증·제출 이력 등 증빙 보관'))];
+ return [
+  step('작업요건 및 담당자 확인',leaf('업무범위·최종 산출물·담당자 확인','기존 업무 내용 기준')),
+  step('업무 실행 및 중간점검',leaf('실행내용·필요자료 확인'),leaf('수행결과 검수 및 누락사항 보완')),
+  step('완료 확인 및 근거 보관',leaf('최종 산출물·완료 증빙 확인'))];
+}
+async function tfExpandWork(id){
+ const initial=findNode(id);
+ if(!initial||initial.level!==2||!teamCanEdit(initial.n,initial.level))return notify('세부과업을 선택한 관리자·담당자만 실행단계를 생성할 수 있습니다.');
+ const items=tfWorkSteps(initial.n.title),count=tfPlanCount(items);
+ if(!confirm('“'+initial.n.title+'”에 실행·체크 단계 '+count+'개를 추가할까요?\n\n이는 실무 절차 초안이며 실제 필요서류·제출일은 공고·협약서 확인 후 확정해야 합니다.\n기존 항목은 삭제하지 않습니다.'))return;
+ const projectId=currentProjectId;
+ try{
+  if(team.active){
+   if(team.busy||team.dirty)throw Error('클라우드 저장 중인 변경이 있습니다. 저장 완료 후 재시도해 주세요.');
+   await teamRefresh(true);
+  }
+  if(currentProjectId!==projectId)throw Error('선택 사업이 변경됐습니다.');
+  const f=findNode(id);
+  if(!f||f.level!==2||!teamCanEdit(f.n,f.level))throw Error('세부과업을 찾을 수 없거나 수정 권한이 없습니다.');
+  const added=aiFlowMerge(f.n,items);
+  if(!added){notify('이미 동일한 실행·체크 항목이 있습니다.');return}
+  selectedId=f.n.id;mutate();notify('하위 실행·체크 '+added+'개 저장 요청됨. 공동 저장상태를 확인하세요.');
+ }catch(e){notify('세부업무 생성 실패: '+e.message)}
 }
 
 const inviteOpened=teamInviteFromLink();
