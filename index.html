@@ -657,6 +657,9 @@
 </style>
 <style id="checklistPageStyle">@page{size:A4 portrait;margin:10mm}
 </style>
+<style>
+.tf-check-modal{width:min(820px,calc(100vw - 20px));max-height:calc(100dvh - 20px);overflow:auto}.tf-check-help{font-size:12px;line-height:1.7;color:#697b90}.tf-check-meter{height:7px;background:#e7edf6;border-radius:10px;overflow:hidden;margin:8px 0 13px}.tf-check-meter>div{background:#16a081;height:100%}.tf-check-list{max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:7px}.tf-check-group{font-size:12px;font-weight:800;color:#50678a;background:#eef3fa;padding:8px 11px;border-radius:8px}.tf-check-row{display:flex;gap:10px;padding:10px 12px;background:#fff;border:1px solid #e0e7f2;border-radius:8px;align-items:flex-start}.tf-check-row input{width:17px;height:17px;flex-shrink:0;accent-color:#168e75}.tf-check-row .tf-text{flex:1;font-size:12px;min-width:0}.tf-check-row .tf-text small{display:block;font-size:11px;color:#8390a0;line-height:1.65;white-space:pre-wrap;margin-top:4px}.tf-check-row.checked .tf-text>strong{text-decoration:line-through;color:#8997a8}.tf-check-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.tf-panel-tools{margin:10px 0;display:flex;gap:8px;flex-wrap:wrap}
+</style>
 </head>
 <body>
 <div class="app" id="app">
@@ -2977,6 +2980,64 @@ $('#aiFlowPrompt').addEventListener('click',aiFlowPrompt);
 $('#aiFlowFileButton').addEventListener('click',()=>$('#aiFlowFile').click());
 $('#aiFlowFile').addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>350000){notify('JSON 파일 최대 용량은 350KB입니다.');return}try{$('#aiFlowJson').value=await file.text();aiFlowClear()}catch(err){notify('파일을 읽지 못했습니다.')}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')aiFlowClose()});
+
+
+/* Task checklist reuses existing depth >= 3 nodes: no second data store. */
+let tfChecklistFocus='',tfChecklistPending=false;
+document.body.insertAdjacentHTML('beforeend',[
+ '<div class="backdrop hidden" id="tfChecklistBackdrop" role="dialog" aria-modal="true" aria-labelledby="tfChecklistTitle">',
+ '<div class="modal tf-check-modal"><h2 id="tfChecklistTitle">☑ 체크리스트</h2>',
+ '<p id="tfChecklistSummary" class="tf-check-help"></p>',
+ '<div class="tf-check-meter"><div id="tfChecklistMeter" style="width:0%"></div></div>',
+ '<div class="tf-check-toolbar"><label style="font-size:12px"><input type="checkbox" id="tfChecklistPending"> 미완료만 보기</label><button class="btn" type="button" id="tfChecklistClose">닫기</button></div>',
+ '<div id="tfChecklistContent" class="tf-check-list"></div></div></div>'
+].join(''));
+function tfChecklistLeaves(n,depth,ancestors=[],out=[]){
+ if(!(n.children||[]).length)out.push({n,depth,ancestors});
+ else for(const c of n.children)tfChecklistLeaves(c,depth+1,[...ancestors,n.title],out);
+ return out;
+}
+function tfChecklistRender(){
+ if(!tfChecklistFocus)return;
+ const found=findNode(tfChecklistFocus);if(!found){tfChecklistClose();return}
+ const leaves=tfChecklistLeaves(found.n,found.level);
+ const valid=leaves.filter(x=>x.depth>=3),completed=valid.filter(x=>stateOf(x.n,x.depth)==='done').length;
+ $('#tfChecklistTitle').textContent='☑ '+found.n.title;
+ $('#tfChecklistSummary').textContent='실행 체크항목 '+valid.length+'개 · 완료 '+completed+'개 · 미완료 '+(valid.length-completed)+'개';
+ $('#tfChecklistMeter').style.width=(valid.length?Math.round(completed*100/valid.length):0)+'%';
+ $('#tfChecklistPending').checked=tfChecklistPending;
+ let group='',html='';
+ for(const row of leaves){
+  const done=stateOf(row.n,row.depth)==='done',canToggle=row.depth>=3;
+  if(tfChecklistPending&&canToggle&&done)continue;
+  const path=row.ancestors.slice(1).join(' › ')||'수집·수행 항목';
+  if(path!==group){group=path;html+='<div class="tf-check-group">'+esc(path)+'</div>'}
+  html+='<div class="tf-check-row '+(done?'checked':'')+'">'+
+   (canToggle?'<input data-tf-check="'+esc(row.n.id)+'" type="checkbox" '+(done?'checked ':'')+(teamCanEdit(row.n,row.depth)?'':'disabled ')+'aria-label="'+esc(row.n.title)+' 완료">':'<span>!</span>')+
+   '<div class="tf-text"><strong>'+esc(row.n.title)+'</strong>'+
+    (row.n.note?'<small>'+esc(row.n.note).slice(0,800)+'</small>':'')+
+    (!canToggle?'<small>체크하려면 이 과업 아래 실행단계를 추가해야 합니다.</small>':'')+
+   '</div><button class="btn" type="button" data-tf-inspect="'+esc(row.n.id)+'">상세</button></div>';
+ }
+ $('#tfChecklistContent').innerHTML=html||'<p class="tf-check-help">실행 체크항목이 없습니다. 해당 업무의 필수서류·검토·작성·제출 항목을 하위단계로 생성해 주세요.</p>';
+}
+function tfChecklistOpen(id){
+ if(!findNode(id)){notify('항목을 찾지 못했습니다.');return}
+ tfChecklistFocus=id;tfChecklistPending=false;$('#tfChecklistBackdrop').classList.remove('hidden');tfChecklistRender();
+}
+function tfChecklistClose(){$('#tfChecklistBackdrop').classList.add('hidden');tfChecklistFocus=''}
+$('#tfChecklistClose').addEventListener('click',tfChecklistClose);
+$('#tfChecklistBackdrop').addEventListener('click',e=>{if(e.target.id==='tfChecklistBackdrop')tfChecklistClose()});
+$('#tfChecklistPending').addEventListener('change',e=>{tfChecklistPending=e.target.checked;tfChecklistRender()});
+$('#tfChecklistContent').addEventListener('change',e=>{
+ const id=e.target.dataset.tfCheck;if(!id)return;
+ const f=findNode(id);if(f&&f.level>=3&&teamCanEdit(f.n,f.level))changeStatus(id,e.target.checked?'done':'todo');
+ tfChecklistRender();
+});
+$('#tfChecklistContent').addEventListener('click',e=>{
+ const btn=e.target.closest('[data-tf-inspect]');if(btn){const id=btn.dataset.tfInspect;tfChecklistClose();selectNode(id)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')tfChecklistClose()});
 
 const inviteOpened=teamInviteFromLink();
 if(!localStorage.getItem(KEY))save();else if(session)$('#saveLabel').textContent='저장된 로그인 정보 확인 중';
